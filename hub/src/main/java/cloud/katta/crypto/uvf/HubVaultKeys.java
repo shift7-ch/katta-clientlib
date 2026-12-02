@@ -6,12 +6,13 @@ package cloud.katta.crypto.uvf;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.cryptomator.cryptolib.common.P384KeyPair;
+import org.cryptomator.cryptolib.api.UvfLockedVault;
 
 import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.Base64;
 
+import cloud.katta.crypto.P384KeyPair;
 import cloud.katta.workflows.exceptions.SecurityFailure;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWEAlgorithm;
@@ -30,25 +31,13 @@ public final class HubVaultKeys {
     private static final Logger log = LogManager.getLogger(HubVaultKeys.class.getName());
 
     /**
-     * The value of this key, "org.cryptomator.hub.memberkey", is used as an identifier
-     * to associate metadata or operations with the member key within the application
-     * or external systems following the Universal Vault Format (UVF).
+     * Key ID of the member key recipient in vault.uvf, "org.cryptomator.hub.memberkey"
      */
-    public static final String KID_MEMBER_KEY = "org.cryptomator.hub.memberkey";
+    public static final String KID_MEMBER_KEY = UvfLockedVault.MEMBER_KEY_KID;
     /**
-     * A constant string prefix used to construct the Key ID (KID) for recovery keys
-     * within the cryptographic system. The prefix is combined with a specific identifier
-     * (formatted as a string) to generate a unique KID for each recovery key.
-     * <p>
-     * This prefix is primarily utilized in operations involving the recovery key,
-     * such as creating or managing key identifiers in cryptographic contexts.
-     * <p>
-     * Format: "org.cryptomator.hub.recoverykey.%s"
-     * <p>
-     * The placeholder "%s" is intended to be replaced with a unique identifier
-     * corresponding to a specific recovery key.
+     * Key ID of the recovery key recipient in vault.uvf, "org.cryptomator.recoverykey"
      */
-    public static final String KID_RECOVERY_KEY_PREFIX = "org.cryptomator.hub.recoverykey.%s";
+    public static final String KID_RECOVERY_KEY = UvfLockedVault.RECOVERY_KEY_KID;
 
     /**
      * Member key shared with all vault members.
@@ -138,22 +127,16 @@ public final class HubVaultKeys {
      *
      * @return A {@link JWKSet} containing the serialized cryptographic key set. The returned JWKSet may
      * include both the member key and recovery key, if present.
-     * @throws SecurityFailure If an error occurs during the serialization of cryptographic keys.
      */
-    public JWKSet serialize() throws SecurityFailure {
+    public JWKSet serialize() {
         if(recoveryKey == null) {
             log.warn("Missing recovery key");
             return new JWKSet(memberKey);
         }
-        try {
-            return new JWKSet(Arrays.asList(memberKey, new ECKey.Builder(Curve.P_384, recoveryKey.getPublic())
-                    .algorithm(JWEAlgorithm.ECDH_ES_A256KW)
-                    .keyID(String.format(KID_RECOVERY_KEY_PREFIX, new ECKey.Builder(Curve.P_384, recoveryKey.getPublic()).build().computeThumbprint()))
-                    .privateKey(recoveryKey.getPrivate())
-                    .build()));
-        }
-        catch(JOSEException e) {
-            throw new SecurityFailure(e.getMessage(), e);
-        }
+        return new JWKSet(Arrays.asList(memberKey, new ECKey.Builder(Curve.P_384, recoveryKey.getPublic())
+                .algorithm(JWEAlgorithm.ECDH_ES_A256KW)
+                .keyID(KID_RECOVERY_KEY)
+                .privateKey(recoveryKey.getPrivate())
+                .build()));
     }
 }
