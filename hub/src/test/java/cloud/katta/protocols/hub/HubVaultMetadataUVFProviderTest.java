@@ -4,9 +4,14 @@
 
 package cloud.katta.protocols.hub;
 
-import ch.cyberduck.core.exception.UnsupportedException;
+import ch.cyberduck.core.vault.VaultException;
 
+import org.cryptomator.cryptolib.api.LockedVault;
+import org.cryptomator.cryptolib.api.UvfLockedVault;
+import org.cryptomator.cryptolib.api.UvfUnlockedVault;
 import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
 
 import cloud.katta.crypto.uvf.HubVaultKeys;
 import cloud.katta.crypto.uvf.UVFMetadataFixture;
@@ -63,8 +68,45 @@ class HubVaultMetadataUVFProviderTest {
     }
 
     @Test
-    void testCreateUnsupported() throws Exception {
-        // Requires API in cryptolib to write custom fields
-        assertThrows(UnsupportedException.class, () -> new HubVaultMetadataUVFProvider(payload(), HubVaultKeys.create()).create());
+    void testCreate() throws Exception {
+        final HubVaultKeys keys = HubVaultKeys.create();
+        final UVFMetadataPayload payload = payload();
+        try (final HubVaultMetadataUVFProvider provider = new HubVaultMetadataUVFProvider(payload, keys, UVFMetadataFixture.CANONICAL)) {
+            final UvfUnlockedVault vault = provider.create();
+            try {
+                // Same vault for upload to Hub and to storage
+                assertSame(vault, provider.create());
+                assertEquals(HubVaultKeys.KID_MEMBER_KEY, vault.keyEncryptionKid());
+                assertTrue(vault.vendorPayloadMembers().containsKey("cloud.katta.storage"));
+                assertTrue(vault.vendorPayloadMembers().containsKey("org.cryptomator.automaticAccessGrant"));
+                final String metadata = new String(vault.serializeConfig(), StandardCharsets.US_ASCII);
+                final UvfLockedVault locked = (UvfLockedVault) LockedVault.parse(metadata.getBytes(StandardCharsets.US_ASCII));
+                assertEquals(UVFMetadataFixture.CANONICAL, locked.allegedVendorHeaderParams().get(HubVaultMetadataUVFProvider.CANONICAL_HEADER).asString());
+                final UVFMetadataPayload decrypted = new HubVaultMetadataUVFProvider(metadata, new HubVaultKeys(keys.memberKey(), null)).getPayload();
+                assertEquals(payload.storage(), decrypted.storage());
+                assertEquals(payload.automaticAccessGrant(), decrypted.automaticAccessGrant());
+            }
+            finally {
+                vault.destroy();
+            }
+        }
+    }
+
+    @Test
+    void testCreateAfterDestroy() throws Exception {
+        try (final HubVaultMetadataUVFProvider provider = new HubVaultMetadataUVFProvider(payload(), HubVaultKeys.create(), UVFMetadataFixture.CANONICAL)) {
+            final UvfUnlockedVault vault = provider.create();
+            vault.destroy();
+            final UvfUnlockedVault created = provider.create();
+            assertNotSame(vault, created);
+            assertFalse(created.isDestroyed());
+            created.destroy();
+        }
+    }
+
+    @Test
+    void testCreateWithoutPayload() throws Exception {
+        assertThrows(VaultException.class, () -> new HubVaultMetadataUVFProvider(
+                UVFMetadataFixture.create(HubVaultKeys.create(), payload()), HubVaultKeys.create()).create());
     }
 }
