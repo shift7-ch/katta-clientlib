@@ -14,12 +14,12 @@
 
     <properties>
         <jwt.version>4.6.2</jwt.version>
-        <nimbus-jose.version>10.10</nimbus-jose.version>
-        <swagger-annotations.version>1.6.16</swagger-annotations.version>
+        <nimbus-jose.version>10.11</nimbus-jose.version>
+        <swagger-annotations.version>1.6.17</swagger-annotations.version>
 
         <jersey-version>2.37</jersey-version>
-        <jackson-annotations-version>2.22</jackson-annotations-version>
-        <jackson-version>2.22.4</jackson-version>
+        <jackson-annotations-version>2.23</jackson-annotations-version>
+        <jackson-version>2.23.0</jackson-version>
         <jackson-databind-nullable-version>0.2.13</jackson-databind-nullable-version>
         <jakarta-annotation-version>1.3.5</jakarta-annotation-version>
     </properties>
@@ -30,7 +30,7 @@
                 <!-- https://openapi-generator.tech/docs/plugins/ -->
                 <groupId>org.openapitools</groupId>
                 <artifactId>openapi-generator-maven-plugin</artifactId>
-                <version>7.27.0</version>
+                <version>7.28.0</version>
                 <executions>
                     <execution>
                         <phase>process-sources</phase>
