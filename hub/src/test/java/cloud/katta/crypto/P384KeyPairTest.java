@@ -52,6 +52,24 @@ class P384KeyPairTest {
     }
 
     @Test
+    void testRejectPrivateKeyOtherCurve() throws Exception {
+        final P384KeyPair valid = P384KeyPair.generate();
+        final KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        final KeyPair other = generator.generateKeyPair();
+        assertThrows(InvalidKeySpecException.class, () -> P384KeyPair.create(new X509EncodedKeySpec(valid.getPublic().getEncoded()),
+                new PKCS8EncodedKeySpec(other.getPrivate().getEncoded())));
+    }
+
+    @Test
+    void testRejectPrivateKeyOfOtherKeyPair() {
+        final P384KeyPair valid = P384KeyPair.generate();
+        final P384KeyPair other = P384KeyPair.generate();
+        assertThrows(InvalidKeySpecException.class, () -> P384KeyPair.create(new X509EncodedKeySpec(valid.getPublic().getEncoded()),
+                new PKCS8EncodedKeySpec(other.getPrivate().getEncoded())));
+    }
+
+    @Test
     void testDestroy() {
         final P384KeyPair keyPair = P384KeyPair.generate();
         assertFalse(keyPair.isDestroyed());

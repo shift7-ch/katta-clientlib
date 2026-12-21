@@ -4,22 +4,21 @@
 
 package cloud.katta.crypto;
 
+import org.bouncycastle.jcajce.provider.asymmetric.util.EC5Util;
+
 import javax.security.auth.DestroyFailedException;
 import javax.security.auth.Destroyable;
-import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.MessageDigest;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
-import java.security.spec.ECFieldFp;
 import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
-import java.security.spec.EllipticCurve;
 import java.util.Arrays;
 
 /**
- * EC key pair with a public key validated to be a point on the curve. Replaces the class of the same name removed in
- * cryptolib 3.0.0.
+ * EC key pair with a public key validated to be a point on the curve and a private key validated to belong to it.
+ * Replaces the class of the same name removed in cryptolib 3.0.0.
  *
  * @see <a href="https://neilmadden.blog/2017/05/17/so-how-do-you-validate-nist-ecdh-public-keys/">Validating NIST ECDH public keys</a>
  */
@@ -31,41 +30,26 @@ public class ECKeyPair implements Destroyable {
     /**
      * @param keyPair     EC key pair
      * @param curveParams Parameters of the expected curve
-     * @throws IllegalArgumentException If the key pair is not an EC key pair or the public key is not a valid point
-     *                                  on the curve
+     * @throws IllegalArgumentException If the key pair is not an EC key pair, the public key is not a valid point
+     *                                  on the curve or the private key is not on the same curve or does not belong to
+     *                                  the public key
      */
     protected ECKeyPair(final KeyPair keyPair, final ECParameterSpec curveParams) {
         if(!(keyPair.getPrivate() instanceof ECPrivateKey) || !(keyPair.getPublic() instanceof ECPublicKey)) {
             throw new IllegalArgumentException("Not an EC key pair");
         }
-        validate((ECPublicKey) keyPair.getPublic(), curveParams);
+        final ECPrivateKey privateKey = (ECPrivateKey) keyPair.getPrivate();
+        final ECPoint w = ((ECPublicKey) keyPair.getPublic()).getW();
+        final org.bouncycastle.jce.spec.ECParameterSpec curve = EC5Util.convertSpec(curveParams);
+        if(!curve.equals(EC5Util.convertSpec(privateKey.getParams()))) {
+            throw new IllegalArgumentException("EC private key on other curve");
+        }
+        // Full public key validation rejecting points at infinity, out of range, not on the curve or of wrong order
+        final org.bouncycastle.math.ec.ECPoint q = curve.getCurve().validatePoint(w.getAffineX(), w.getAffineY());
+        if(!curve.getG().multiply(privateKey.getS()).normalize().equals(q)) {
+            throw new IllegalArgumentException("EC private key does not belong to public key");
+        }
         this.keyPair = keyPair;
-    }
-
-    /**
-     * Full public key validation for curves with cofactor 1 such as P-384
-     */
-    private static void validate(final ECPublicKey publicKey, final ECParameterSpec curveParams) {
-        if(curveParams.getCofactor() != 1) {
-            throw new IllegalArgumentException("Curves with cofactor other than 1 not supported");
-        }
-        final ECPoint point = publicKey.getW();
-        if(ECPoint.POINT_INFINITY.equals(point)) {
-            throw new IllegalArgumentException("Invalid EC public key at infinity");
-        }
-        final EllipticCurve curve = curveParams.getCurve();
-        final BigInteger p = ((ECFieldFp) curve.getField()).getP();
-        final BigInteger x = point.getAffineX();
-        final BigInteger y = point.getAffineY();
-        if(x.signum() < 0 || x.compareTo(p) >= 0 || y.signum() < 0 || y.compareTo(p) >= 0) {
-            throw new IllegalArgumentException("Invalid EC public key with coordinates out of range");
-        }
-        // y^2 = x^3 + ax + b (mod p)
-        final BigInteger left = y.multiply(y).mod(p);
-        final BigInteger right = x.pow(3).add(curve.getA().multiply(x)).add(curve.getB()).mod(p);
-        if(!left.equals(right)) {
-            throw new IllegalArgumentException("Invalid EC public key not on curve");
-        }
     }
 
     public KeyPair keyPair() {
